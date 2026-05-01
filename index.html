@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medicore Dashboard & Patient Portal</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* --- Base & Variables --- */
+        :root {
+            --bg-main: #121417; --bg-panel: #1a1c23; --bg-card: #21242d;
+            --text-main: #ffffff; --text-muted: #8b92a5; --border-color: #2d313f;
+            --accent-red: #f43f5e; --accent-green: #10b981; --accent-yellow: #f59e0b; --accent-blue: #3b82f6;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: var(--bg-main); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; transition: border 0.3s; }
+
+        /* --- App Containers --- */
+        #admin-app-container { display: flex; width: 100%; height: 100%; } 
+        #patient-app-container { display: none; width: 100%; height: 100%; flex-direction: column; background-color: var(--bg-main); } 
+
+        /* --- Sidebar & Layout --- */
+        .sidebar { width: 260px; background-color: var(--bg-panel); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; padding: 20px 0; z-index: 10; }
+        .logo-section { padding: 0 20px 20px; border-bottom: 1px solid var(--border-color); }
+        .logo-section h1 { color: var(--accent-red); font-size: 24px; letter-spacing: 1px; margin-bottom: 5px; }
+        .system-status { color: var(--accent-green); font-size: 12px; display: flex; align-items: center; gap: 5px; }
+        .nav-group { margin-top: 20px; }
+        .nav-title { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; padding: 0 20px; margin-bottom: 10px; }
+        .nav-item { display: flex; align-items: center; padding: 12px 20px; color: var(--text-muted); text-decoration: none; transition: all 0.2s; cursor: pointer; }
+        .nav-item:hover, .nav-item.active { background-color: rgba(244, 63, 94, 0.1); color: var(--accent-red); border-right: 3px solid var(--accent-red); }
+        .nav-item i { width: 24px; font-size: 16px; }
+        .badge { background-color: var(--accent-red); color: white; font-size: 10px; padding: 2px 6px; border-radius: 10px; margin-left: auto; }
+
+        /* --- Main Content Header --- */
+        .main-content { flex: 1; display: flex; flex-direction: column; overflow-y: auto; position: relative; }
+        .header { display: flex; justify-content: space-between; align-items: center; padding: 20px 30px; background-color: var(--bg-panel); border-bottom: 1px solid var(--border-color); z-index: 10;}
+        .header h2 { font-size: 20px; text-transform: uppercase; letter-spacing: 1px; }
+        .clock { color: var(--text-muted); font-family: monospace; font-size: 14px; }
+        .user-profile { display: flex; align-items: center; gap: 15px; }
+
+        /* Interactive Emergency Mode Toggle */
+        @keyframes pulse-red { 0% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(244, 63, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); } }
+        .emergency-mode { background-color: rgba(16, 185, 129, 0.1); color: var(--accent-green); border: 1px solid rgba(16, 185, 129, 0.3); padding: 8px 16px; border-radius: 4px; font-size: 12px; font-weight: bold; display: flex; align-items: center; gap: 8px; cursor: pointer; transition: all 0.3s; user-select: none; }
+        .emergency-mode.active-alert { background-color: var(--accent-red); color: white; border-color: var(--accent-red); animation: pulse-red 1.5s infinite; }
+        #global-emergency-banner { display: none; background-color: var(--accent-red); color: white; text-align: center; padding: 12px; font-weight: bold; letter-spacing: 1px; font-size: 13px; z-index: 5; }
+
+        /* --- Global View Structure --- */
+        .view-section { padding: 30px; display: none; flex-direction: column; gap: 20px; }
+        #dashboard-view { display: flex; } 
+        
+        /* --- UI Components --- */
+        .alert-banner { background: linear-gradient(90deg, rgba(244, 63, 94, 0.15) 0%, transparent 100%); border: 1px solid rgba(244, 63, 94, 0.3); border-radius: 8px; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; }
+        .alert-text { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+        .alert-text span { color: var(--accent-red); font-weight: bold; }
+        .btn-red { background-color: var(--accent-red); color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; transition: background 0.2s; }
+        .btn-red:hover { background-color: #e11d48; }
+        .btn-outline { background: transparent; border: 1px solid var(--border-color); color: var(--text-main); padding: 6px 12px; border-radius: 4px; font-size: 12px; cursor: pointer; transition: all 0.2s; }
+        .btn-outline:hover { background: var(--bg-panel); border-color: var(--accent-blue); color: var(--accent-blue); }
+        .status-select { background-color: var(--bg-panel); color: var(--text-main); border: 1px solid var(--border-color); padding: 6px 10px; border-radius: 4px; font-size: 12px; outline: none; cursor: pointer; font-weight: bold; }
+        .status-select:focus { border-color: var(--accent-blue); }
+
+        /* --- Modals --- */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.7); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-content { background: var(--bg-card); padding: 25px; border-radius: 8px; width: 450px; border: 1px solid var(--border-color); box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 5px; }
+        .form-control { width: 100%; background: var(--bg-panel); color: var(--text-main); border: 1px solid var(--border-color); padding: 10px; border-radius: 4px; outline: none; }
+        .form-control:focus { border-color: var(--accent-blue); }
+
+        /* Stat Cards */
+        .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+        .card { background-color: var(--bg-card); border-radius: 8px; padding: 20px; border: 1px solid var(--border-color); }
+        .card.red-top { border-top: 3px solid var(--accent-red); }
+        .card.green-top { border-top: 3px solid var(--accent-green); }
+        .card.yellow-top { border-top: 3px solid var(--accent-yellow); }
+        .card.blue-top { border-top: 3px solid var(--accent-blue); }
+        .card-title { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+        .card-value { font-size: 32px; font-weight: bold; margin-bottom: 5px; }
+        .card.red-top .card-value { color: var(--accent-red); }
+        .card.green-top .card-value { color: var(--accent-green); }
+        .card.yellow-top .card-value { color: var(--accent-yellow); }
+        .card.blue-top .card-value { color: var(--accent-blue); }
+        .card-subtext { color: var(--text-muted); font-size: 12px; }
+        .mid-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; }
+        
+        /* Lists & Tables */
+        .patient-info h4 { margin-bottom: 3px; font-size: 14px;}
+        .patient-info p { color: var(--text-muted); font-size: 12px;}
+        table { width: 100%; border-collapse: collapse; }
+        th { text-align: left; padding: 10px 0; color: var(--text-muted); font-size: 11px; text-transform: uppercase; border-bottom: 1px solid var(--border-color); font-weight: normal; }
+        td { padding: 15px 0; font-size: 13px; border-bottom: 1px solid var(--border-color); }
+        tr:last-child td { border-bottom: none; }
+        
+        /* Badges & Tags */
+        .level-badge { width: 36px; height: 36px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 14px; }
+        .status-tag { padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: bold; display: inline-block; text-align: center; }
+        .tag-red { background-color: rgba(244, 63, 94, 0.15); color: var(--accent-red); border: 1px solid rgba(244, 63, 94, 0.3); }
+        .tag-green { background-color: rgba(16, 185, 129, 0.15); color: var(--accent-green); border: 1px solid rgba(16, 185, 129, 0.3); }
+        .tag-yellow { background-color: rgba(245, 158, 11, 0.15); color: var(--accent-yellow); border: 1px solid rgba(245, 158, 11, 0.3); }
+        .tag-blue { background-color: rgba(59, 130, 246, 0.15); color: var(--accent-blue); border: 1px solid rgba(59, 130, 246, 0.3); }
+        .tag-gray { background-color: rgba(139, 146, 165, 0.15); color: var(--text-muted); border: 1px solid rgba(139, 146, 165, 0.3); }
+        .bg-red-dim { background-color: rgba(244, 63, 94, 0.15); color: var(--accent-red); border: 1px solid rgba(244, 63, 94, 0.3); }
+        .bg-yellow-dim { background-color: rgba(245, 158, 11, 0.15); color: var(--accent-yellow); border: 1px solid rgba(245, 158, 11, 0.3); }
+        .bg-green-dim { background-color: rgba(16, 185, 129, 0.15); color: var(--accent-green); border: 1px solid rgba(16, 185, 129, 0.3); }
+
+        .progress-wrapper { width: 100%; height: 6px; background-color: var(--border-color); border-radius: 3px; overflow: hidden; }
+        .progress-fill { height: 100%; transition: width 0.4s ease, background-color 0.4s ease; }
+        .fill-red { background-color: var(--accent-red); }
+        .fill-yellow { background-color: var(--accent-yellow); }
+        .fill-green { background-color: var(--accent-green); }
+
+        /* Generic Toolbar */
+        .module-toolbar { display: flex; justify-content: space-between; align-items: center; background-color: var(--bg-card); padding: 15px 20px; border-radius: 8px; border: 1px solid var(--border-color); }
+        .search-box { display: flex; align-items: center; background-color: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 6px; padding: 8px 15px; width: 300px; }
+        .search-box input { background: transparent; border: none; color: var(--text-main); font-size: 13px; width: 100%; outline: none; margin-left:10px; }
+        .table-container { background-color: var(--bg-card); border-radius: 8px; padding: 20px; border: 1px solid var(--border-color); overflow-x: auto; }
+
+        /* --- Doctors View CSS --- */
+        .doctor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
+        .doctor-card { background-color: var(--bg-card); border-radius: 8px; border: 1px solid var(--border-color); padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+        .doc-header { display: flex; align-items: center; gap: 15px; }
+        .doc-avatar { width: 50px; height: 50px; border-radius: 50%; background-color: var(--bg-panel); display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--text-muted); border: 2px solid var(--border-color); }
+        .doc-info h3 { font-size: 16px; margin-bottom: 2px; }
+        .doc-info p { color: var(--accent-blue); font-size: 12px; font-weight: bold;}
+        .doc-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 5px; border-top: 1px solid var(--border-color); padding-top: 15px; }
+
+        /* --- Bed Map View CSS --- */
+        .ward-section { background-color: var(--bg-card); border-radius: 8px; padding: 20px; border: 1px solid var(--border-color); }
+        .ward-header { font-size: 16px; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; }
+        .bed-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 15px; }
+        .bed { height: 80px; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; font-weight: bold; border: 2px solid transparent; user-select: none; }
+        .bed.available { background-color: rgba(16, 185, 129, 0.1); color: var(--accent-green); border-color: rgba(16, 185, 129, 0.3); }
+        .bed.occupied { background-color: rgba(244, 63, 94, 0.1); color: var(--accent-red); border-color: rgba(244, 63, 94, 0.3); }
+        .bed.cleaning { background-color: rgba(245, 158, 11, 0.1); color: var(--accent-yellow); border-color: rgba(245, 158, 11, 0.3); }
+
+        /* --- Patient Portal Specific CSS --- */
+        .portal-header { background-color: var(--bg-panel); border-bottom: 1px solid var(--border-color); padding: 20px 40px; display: flex; justify-content: space-between; align-items: center; }
+        .portal-body { padding: 40px; max-width: 1200px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 30px; overflow-y: auto;}
+        .portal-welcome { font-size: 28px; color: var(--accent-blue); }
+        .pt-info-card { display: flex; justify-content: space-between; background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-panel) 100%); border: 1px solid var(--accent-blue); padding: 30px; border-radius: 12px; }
+        .pt-info-item { display: flex; flex-direction: column; gap: 5px; }
+        .pt-info-label { color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+        .pt-info-value { font-size: 18px; font-weight: bold; color: var(--text-main); }
+    </style>
+</head>
+<body>
+
+    <div id="admin-app-container">
+        <aside class="sidebar">
+            <div class="logo-section">
+                <h1>MEDICORE</h1>
+                <div class="system-status"><i class="fas fa-circle" style="font-size: 8px;"></i> SYSTEM LIVE</div>
+            </div>
+
+            <div class="nav-group">
+                <div class="nav-title">Overview</div>
+                <a href="#" class="nav-item active" data-target="dashboard-view"><i class="fas fa-chart-line"></i> Dashboard</a>
+                <a href="#" class="nav-item" data-target="emergency-view" id="sidebar-er-link"><i class="fas fa-bell"></i> Emergency Queue <span class="badge" id="sidebar-er-badge">3</span></a>
+            </div>
+
+            <div class="nav-group">
+                <div class="nav-title">Clinical</div>
+                <a href="#" class="nav-item" data-target="patients-view"><i class="fas fa-user-injured"></i> Patients</a>
+                <a href="#" class="nav-item" data-target="doctors-view"><i class="fas fa-user-md"></i> Doctors</a>
+                <a href="#" class="nav-item" data-target="bed-map-view"><i class="fas fa-bed"></i> Bed Map</a>
+            </div>
+
+            <div class="nav-group">
+                <div class="nav-title">OPERATIONS</div>
+                <a href="#" class="nav-item" data-target="appointments-view"><i class="fas fa-calendar-alt"></i> Appointments</a>
+                <a href="#" class="nav-item" data-target="pharmacy-view"><i class="fas fa-pills"></i> Pharmacy</a>
+                <a href="#" class="nav-item" data-target="labs-view"><i class="fas fa-vial"></i> Lab Reports</a>
+                <a href="#" class="nav-item" data-target="billing-view"><i class="fas fa-file-invoice-dollar"></i> Billing</a>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <header class="header">
+                <h2 id="page-title">Dashboard</h2>
+                
+                <div class="user-profile">
+                    <div id="system-alert-toggle" class="emergency-mode">
+                        <i class="fas fa-siren-on" style="font-size: 14px;"></i> <span id="system-alert-text">SYSTEM NORMAL</span>
+                    </div>
+                    <div class="clock" id="live-clock">--:--:--</div>
+                    <button class="btn-outline" style="border-color: var(--accent-blue); color: var(--accent-blue);" onclick="openModal('pt-portal-login-modal')">
+                        <i class="fas fa-user" style="font-size: 14px;"></i> Patient Login
+                    </button>
+                </div>
+            </header>
+
+            <div id="global-emergency-banner">
+                <i class="fas fa-exclamation-triangle"></i> PROTOCOL RED ACTIVATED: ALL ON-CALL MEDICAL STAFF REPORT TO ER. NON-CRITICAL ADMISSIONS SUSPENDED.
+            </div>
+
+            <div id="dashboard-view" class="view-section">
+                <div class="alert-banner">
+                    <div class="alert-text"><i class="fas fa-siren-on" style="color: var(--accent-red);"></i><div><span>CRITICAL:</span> <span id="dash-er-alert-count">3</span> Level-1 trauma patients in queue.</div></div>
+                    <button class="btn-red" onclick="document.querySelector('[data-target=\'emergency-view\']').click()">View Queue</button>
+                </div>
+
+                <div class="stat-grid">
+                    <div class="card red-top"><div class="card-title">In-Patient Total</div><div class="card-value" id="dashboard-patient-count">--</div><div class="card-subtext">Live database count</div></div>
+                    <div class="card green-top"><div class="card-title">Beds Available</div><div class="card-value" id="total-available-stat">--</div><div class="card-subtext">Live mapped total</div></div>
+                    <div class="card yellow-top"><div class="card-title">Emergency Queue</div><div class="card-value" id="dashboard-er-count">--</div><div class="card-subtext">Awaiting triage</div></div>
+                    <div class="card blue-top"><div class="card-title">Surgeries Today</div><div class="card-value">12</div><div class="card-subtext">4 scheduled · 8 done</div></div>
+                </div>
+
+                <div class="mid-grid">
+                    <div class="card">
+                        <div class="panel-header"><div><i class="fas fa-bell" style="color: var(--accent-red);"></i> Live Emergency Queue</div></div>
+                        <table style="margin-top: -10px;"><tbody id="dashboard-er-table"></tbody></table>
+                    </div>
+                    <div class="card">
+                        <div class="panel-header"><div><i class="fas fa-user-md" style="color: var(--accent-yellow);"></i> Doctors Directory</div></div>
+                        <table style="margin-top: -10px;"><thead><tr><th>Doctor</th><th>Dept</th><th>Status</th></tr></thead><tbody id="dashboard-doctors-table"></tbody></table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="panel-header"><div><i class="fas fa-bed"></i> Ward Occupancy</div></div>
+                    <table id="ward-table">
+                        <thead><tr><th>Ward</th><th>Total</th><th>In Use</th><th>Available</th><th style="width: 25%;">Load</th></tr></thead>
+                        <tbody>
+                            <tr><td>ICU</td><td>0</td><td>0</td><td class="text-green">0</td><td><div class="progress-wrapper"><div class="progress-fill fill-green" style="width: 0%;"></div></div></td></tr>
+                            <tr><td>General</td><td>0</td><td>0</td><td class="text-green">0</td><td><div class="progress-wrapper"><div class="progress-fill fill-green" style="width: 0%;"></div></div></td></tr>
+                            <tr><td>Emergency</td><td>0</td><td>0</td><td class="text-green">0</td><td><div class="progress-wrapper"><div class="progress-fill fill-green" style="width: 0%;"></div></div></td></tr>
+                            <tr><td>Pediatric</td><td>0</td><td>0</td><td class="text-green">0</td><td><div class="progress-wrapper"><div class="progress-fill fill-green" style="width: 0%;"></div></div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="emergency-view" class="view-section">
+                <div class="module-toolbar"><div class="search-box"><i class="fas fa-search"></i><input type="text" placeholder="Search ER patients..."></div><button class="btn-red" onclick="openModal('er-modal')"><i class="fas fa-plus"></i> Register Walk-in</button></div>
+                <div class="table-container"><table><thead><tr><th>Triage</th><th>Patient Name</th><th>Chief Complaint</th><th>Wait Time</th><th>Current Status</th><th>Update Action</th></tr></thead><tbody id="emergency-table-body"></tbody></table></div>
+            </div>
+
+            <div id="patients-view" class="view-section">
+                <div class="module-toolbar">
+                    <div class="search-box"><i class="fas fa-search"></i><input type="text" placeholder="Search admitted patients..."></div>
+                    <div style="display: flex; gap: 15px;">
+                        <button class="btn-outline" style="color: white; border-color: var(--text-muted);" onclick="openModal('pt-login-modal'); renderPatientLogins();"><i class="fas fa-key"></i> Manage Logins</button>
+                        <button class="btn-red" onclick="openModal('pt-modal')"><i class="fas fa-user-plus"></i> Admit Patient</button>
+                    </div>
+                </div>
+                <div class="table-container"><table><thead><tr><th>ID</th><th>Patient Name</th><th>Diagnosis</th><th>Ward</th><th>Doctor</th><th>Condition Status</th><th>Update Action</th></tr></thead><tbody id="patient-management-table"></tbody></table></div>
+            </div>
+
+            <div id="doctors-view" class="view-section">
+                <div class="panel-header"><div><i class="fas fa-user-md"></i> Clinical Staff Directory</div><button class="btn-red" onclick="openModal('doc-modal')"><i class="fas fa-plus"></i> Add Doctor</button></div>
+                <div class="doctor-grid" id="doctor-management-grid"></div>
+            </div>
+
+            <div id="bed-map-view" class="view-section">
+                <div class="panel-header">
+                    <div><i class="fas fa-map"></i> Facility Bed Management</div>
+                    <div style="display: flex; gap: 15px; font-size: 12px; color: var(--text-muted);">
+                        <div><i class="fas fa-square" style="color: var(--accent-green);"></i> Available</div>
+                        <div><i class="fas fa-square" style="color: var(--accent-red);"></i> Occupied</div>
+                        <div><i class="fas fa-square" style="color: var(--accent-yellow);"></i> Cleaning</div>
+                    </div>
+                </div>
+                <div class="ward-section"><div class="ward-header"><span>Intensive Care Unit (ICU)</span></div><div class="bed-grid" id="icu-grid"></div></div>
+                <div class="ward-section"><div class="ward-header"><span>General Ward</span></div><div class="bed-grid" id="general-grid"></div></div>
+                <div class="ward-section"><div class="ward-header"><span>Emergency Trauma</span></div><div class="bed-grid" id="emergency-grid"></div></div>
+                <div class="ward-section"><div class="ward-header"><span>Pediatric Unit</span></div><div class="bed-grid" id="pediatric-grid"></div></div>
+            </div>
+
+            <div id="appointments-view" class="view-section">
+                <div class="module-toolbar"><div class="search-box"><i class="fas fa-search"></i><input type="text" placeholder="Search appointments..."></div><button class="btn-red" onclick="openModal('apt-modal')"><i class="fas fa-calendar-plus"></i> New Appointment</button></div>
+                <div class="table-container"><table><thead><tr><th>Time</th><th>Patient</th><th>Doctor</th><th>Type</th><th>Appointment Status</th><th>Update Action</th></tr></thead><tbody id="appointments-table-body"></tbody></table></div>
+            </div>
+
+            <div id="pharmacy-view" class="view-section">
+                <div class="module-toolbar"><div class="search-box"><i class="fas fa-search"></i><input type="text" placeholder="Search inventory..."></div><button class="btn-red" onclick="openModal('pharm-modal')"><i class="fas fa-box"></i> Order Stock</button></div>
+                <div class="table-container"><table><thead><tr><th>Medication Code</th><th>Name & Dosage</th><th>Category</th><th>Stock Level</th><th>Inventory Status</th><th>Update Action</th></tr></thead><tbody id="pharmacy-table-body"></tbody></table></div>
+            </div>
+
+            <div id="labs-view" class="view-section">
+                <div class="module-toolbar"><div class="search-box"><i class="fas fa-search"></i><input type="text" placeholder="Search reports..."></div><button class="btn-red" onclick="openModal('lab-modal')"><i class="fas fa-microscope"></i> New Test Request</button></div>
+                <div class="table-container"><table><thead><tr><th>Req ID</th><th>Patient Name</th><th>Test Name</th><th>Date Requested</th><th>Test Status</th><th>Update Action</th></tr></thead><tbody id="labs-table-body"></tbody></table></div>
+            </div>
+
+            <div id="billing-view" class="view-section">
+                <div class="module-toolbar"><div class="search-box"><i class="fas fa-search"></i><input type="text" placeholder="Search invoices..."></div><button class="btn-red" onclick="openModal('bill-modal')"><i class="fas fa-file-invoice"></i> Generate Invoice</button></div>
+                <div class="table-container"><table><thead><tr><th>Invoice ID</th><th>Patient Name</th><th>Date Generated</th><th>Total Amount</th><th>Payment Status</th><th>Update Action</th></tr></thead><tbody id="billing-table-body"></tbody></table></div>
+            </div>
+
+            <div id="pt-portal-login-modal" class="modal-overlay">
+                <div class="modal-content" style="width: 350px; text-align: center;">
+                    <div class="modal-header" style="justify-content: center; position: relative;">
+                        <h3 style="color: var(--accent-blue);">Patient Portal Login</h3>
+                        <button class="btn-outline" style="position: absolute; right: 0; border: none;" onclick="closeModal('pt-portal-login-modal')"><i class="fas fa-times"></i></button>
+                    </div>
+                    <form id="pt-portal-login-form">
+                        <div class="form-group"><input type="text" id="pt-login-un" class="form-control" placeholder="Patient ID (e.g., pt-1042)" required style="text-align: center;"></div>
+                        <div class="form-group"><input type="password" id="pt-login-pw" class="form-control" placeholder="Password" required style="text-align: center;"></div>
+                        <button type="submit" class="btn-outline" style="width: 100%; border-color: var(--accent-blue); color: var(--accent-blue); font-weight: bold; padding: 10px;">Access My Records</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="pt-login-modal" class="modal-overlay">
+                <div class="modal-content" style="width: 650px;">
+                    <div class="modal-header"><h3>Manage Patient Portal Access</h3><button class="btn-outline" onclick="closeModal('pt-login-modal')"><i class="fas fa-times"></i></button></div>
+                    <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 15px;">Give these credentials to patients so they can log into the Patient Portal.</p>
+                    <div class="table-container" style="max-height: 400px; overflow-y: auto; padding: 10px;">
+                        <table style="width: 100%;">
+                            <thead><tr><th>Patient Name</th><th>Portal Username</th><th>Auto-Password</th><th>Status</th></tr></thead>
+                            <tbody id="pt-login-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="doc-modal" class="modal-overlay">
+                <div class="modal-content">
+                    <div class="modal-header"><h3>Add New Doctor</h3><button class="btn-outline" onclick="closeModal('doc-modal')"><i class="fas fa-times"></i></button></div>
+                    <form id="doc-form">
+                        <div class="form-group"><label>Doctor Name</label><input type="text" id="doc-name" class="form-control" placeholder="Dr. John Doe" required></div>
+                        <div class="form-group"><label>Department</label><input type="text" id="doc-dept" class="form-control" placeholder="e.g., Surgery" required></div>
+                        <div class="form-group"><label>Phone Number</label><input type="text" id="doc-phone" class="form-control" placeholder="+91 98765 43210" required></div>
+                        <div class="form-group"><label>Email Address</label><input type="email" id="doc-email" class="form-control" placeholder="doctor@medicore.com" required></div>
+                        <button type="submit" class="btn-red" style="width: 100%;">Add Doctor</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="edit-doc-modal" class="modal-overlay">
+                <div class="modal-content">
+                    <div class="modal-header"><h3>Edit Doctor Profile</h3><button class="btn-outline" onclick="closeModal('edit-doc-modal')"><i class="fas fa-times"></i></button></div>
+                    <form id="edit-doc-form">
+                        <input type="hidden" id="edit-doc-id">
+                        <div class="form-group"><label>Doctor Name</label><input type="text" id="edit-doc-name" class="form-control" required></div>
+                        <div class="form-group"><label>Department</label><input type="text" id="edit-doc-dept" class="form-control" required></div>
+                        <div class="form-group"><label>Phone Number</label><input type="text" id="edit-doc-phone" class="form-control" required></div>
+                        <div class="form-group"><label>Email Address</label><input type="email" id="edit-doc-email" class="form-control" required></div>
+                        <button type="submit" class="btn-red" style="width: 100%;">Save Changes</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="pt-modal" class="modal-overlay">
+                <div class="modal-content">
+                    <div class="modal-header"><h3>Admit New Patient</h3><button class="btn-outline" onclick="closeModal('pt-modal')"><i class="fas fa-times"></i></button></div>
+                    <form id="pt-form">
+                        <div class="form-group"><label>Patient Name</label><input type="text" id="pt-name" class="form-control" required></div>
+                        <div class="form-group"><label>Diagnosis</label><input type="text" id="pt-diag" class="form-control" required></div>
+                        <button type="submit" class="btn-red" style="width: 100%;">Admit</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="er-modal" class="modal-overlay">
+                <div class="modal-content">
+                    <div class="modal-header"><h3>Register ER Walk-in</h3><button class="btn-outline" onclick="closeModal('er-modal')"><i class="fas fa-times"></i></button></div>
+                    <form id="er-form">
+                        <div class="form-group"><label>Patient Name</label><input type="text" id="er-name" class="form-control" required></div>
+                        <div class="form-group"><label>Chief Complaint</label><input type="text" id="er-comp" class="form-control" required></div>
+                        <div class="form-group">
+                            <label>Triage Level</label>
+                            <select id="er-level" class="form-control"><option value="L1">L1 - Critical</option><option value="L2">L2 - Urgent</option><option value="L3">L3 - Standard</option></select>
+                        </div>
+                        <button type="submit" class="btn-red" style="width: 100%;">Register</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="apt-modal" class="modal-overlay">
+                <div class="modal-content">
+                    <div class="modal-header"><h3>New Appointment</h3><button class="btn-outline" onclick="closeModal('apt-modal')"><i class="fas fa-times"></i></button></div>
+                    <form id="apt-form">
+                        <div class="form-group"><label>Patient Name</label><input type="text" id="apt-pt" class="form-control" required></div>
+                        <div class="form-group"><label>Doctor</label><input type="text" id="apt-doc" value="Dr. A. Mehta" class="form-control" required></div>
+                        <button type="submit" class="btn-red" style="width: 100%;">Schedule</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="pharm-modal" class="modal-overlay">
+                <div class="modal-content">
+                    <div class="modal-header"><h3>Order Stock</h3><button class="btn-outline" onclick="closeModal('pharm-modal')"><i class="fas fa-times"></i></button></div>
+                    <form id="pharm-form">
+                        <div class="form-group"><label>Medication Name</label><input type="text" id="ph-name" class="form-control" required></div>
+                        <div class="form-group"><label>Quantity</label><input type="number" id="ph-qty" class="form-control" required></div>
+                        <button type="submit" class="btn-red" style="width: 100%;">Add Inventory</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="lab-modal" class="modal-overlay">
+                <div class="modal-content">
+                    <div class="modal-header"><h3>New Test Request</h3><button class="btn-outline" onclick="closeModal('lab-modal')"><i class="fas fa-times"></i></button></div>
+                    <form id="lab-form">
+                        <div class="form-group"><label>Patient Name</label><input type="text" id="lab-pt" class="form-control" required></div>
+                        <div class="form-group"><label>Test Type</label><input type="text" id="lab-test" class="form-control" required></div>
+                        <button type="submit" class="btn-red" style="width: 100%;">Request Test</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="bill-modal" class="modal-overlay">
+                <div class="modal-content">
+                    <div class="modal-header"><h3>Generate Invoice</h3><button class="btn-outline" onclick="closeModal('bill-modal')"><i class="fas fa-times"></i></button></div>
+                    <form id="bill-form">
+                        <div class="form-group"><label>Patient Name</label><input type="text" id="bill-pt" class="form-control" required></div>
+                        <div class="form-group"><label>Amount (₹)</label><input type="number" id="bill-amt" class="form-control" required></div>
+                        <button type="submit" class="btn-red" style="width: 100%;">Generate</button>
+                    </form>
+                </div>
+            </div>
+
+        </main>
+    </div> <div id="patient-app-container">
+        <header class="portal-header">
+            <div class="logo-section" style="padding: 0; border: none;">
+                <h1 style="color: var(--accent-blue); margin: 0;">MEDICORE <span style="color: white; font-weight: normal; font-size: 16px;">| Patient Portal</span></h1>
+            </div>
+            <button class="btn-outline" onclick="logoutPatient()" style="border-color: var(--accent-red); color: var(--accent-red);">
+                <i class="fas fa-sign-out-alt"></i> Secure Logout
+            </button>
+        </header>
+
+        <div class="portal-body">
+            <div>
+                <h2 class="portal-welcome">Welcome back, <span id="portal-pt-name">Patient</span>.</h2>
+                <p style="color: var(--text-muted);">Here are your latest medical records and billing details.</p>
+            </div>
+
+            <div class="pt-info-card">
+                <div class="pt-info-item">
+                    <span class="pt-info-label">Patient ID</span>
+                    <span class="pt-info-value" id="portal-pt-id" style="color: var(--accent-blue); font-family: monospace;">--</span>
+                </div>
+                <div class="pt-info-item">
+                    <span class="pt-info-label">Current Diagnosis</span>
+                    <span class="pt-info-value" id="portal-pt-diag">--</span>
+                </div>
+                <div class="pt-info-item">
+                    <span class="pt-info-label">Attending Doctor</span>
+                    <span class="pt-info-value" id="portal-pt-doc">--</span>
+                </div>
+                <div class="pt-info-item">
+                    <span class="pt-info-label">Condition Status</span>
+                    <div id="portal-pt-status">--</div>
+                </div>
+            </div>
+
+            <div class="mid-grid">
+                <div class="card">
+                    <div class="panel-header"><div><i class="fas fa-microscope" style="color: var(--accent-blue);"></i> My Lab Reports</div></div>
+                    <table>
+                        <thead><tr><th>Test Name</th><th>Date</th><th>Status</th></tr></thead>
+                        <tbody id="portal-labs-table"></tbody>
+                    </table>
+                </div>
+
+                <div class="card">
+                    <div class="panel-header"><div><i class="fas fa-file-invoice-dollar" style="color: var(--accent-green);"></i> My Invoices</div></div>
+                    <table>
+                        <thead><tr><th>Invoice No.</th><th>Amount</th><th>Status</th></tr></thead>
+                        <tbody id="portal-bills-table"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="panel-header"><div><i class="fas fa-calendar-alt" style="color: var(--accent-yellow);"></i> My Upcoming Appointments</div></div>
+                <table>
+                    <thead><tr><th>Date & Time</th><th>Doctor</th><th>Type</th><th>Status</th></tr></thead>
+                    <tbody id="portal-apts-table"></tbody>
+                </table>
+            </div>
+
+        </div>
+    </div>
+
+
+    <script>
+        // --- 1. MASSIVE DEFAULT DATABASE (Persistent Storage) ---
+        const DB = {
+            doctors: [
+                { id: 'd1', name: 'Dr. A. Mehta', dept: 'Cardiology', status: 'ON CALL', icon: 'fa-heartbeat', phone: '+91 98765 43210', email: 'a.mehta@medicore.com' },
+                { id: 'd2', name: 'Dr. S. Iyer', dept: 'Neurology', status: 'AVAILABLE', icon: 'fa-brain', phone: '+91 98765 43211', email: 's.iyer@medicore.com' },
+                { id: 'd3', name: 'Dr. R. Khan', dept: 'Surgery', status: 'IN SURGERY', icon: 'fa-user-md', phone: '+91 98765 43212', email: 'r.khan@medicore.com' },
+                { id: 'd4', name: 'Dr. P. Singh', dept: 'Orthopedics', status: 'AVAILABLE', icon: 'fa-bone', phone: '+91 98765 43213', email: 'p.singh@medicore.com' },
+                { id: 'd5', name: 'Dr. N. Desai', dept: 'Pediatrics', status: 'OFF DUTY', icon: 'fa-baby', phone: '+91 98765 43214', email: 'n.desai@medicore.com' },
+                { id: 'd6', name: 'Dr. M. Patel', dept: 'Emergency', status: 'AVAILABLE', icon: 'fa-ambulance', phone: '+91 98765 43215', email: 'm.patel@medicore.com' },
+                { id: 'd7', name: 'Dr. V. Sharma', dept: 'Oncology', status: 'AVAILABLE', icon: 'fa-ribbon', phone: '+91 98765 43216', email: 'v.sharma@medicore.com' },
+                { id: 'd8', name: 'Dr. K. Reddy', dept: 'Dermatology', status: 'ON CALL', icon: 'fa-allergies', phone: '+91 98765 43217', email: 'k.reddy@medicore.com' },
+                { id: 'd9', name: 'Dr. A. Gupta', dept: 'Psychiatry', status: 'AVAILABLE', icon: 'fa-head-side-virus', phone: '+91 98765 43218', email: 'a.gupta@medicore.com' },
+                { id: 'd10', name: 'Dr. L. Das', dept: 'Radiology', status: 'AVAILABLE', icon: 'fa-x-ray', phone: '+91 98765 43219', email: 'l.das@medicore.com' }
+            ],
+            patients: [
+                { id: 'PT-1042', name: 'Arjun Sharma', age: 45, sex: 'M', diag: 'Cardiac Arrest', ward: 'ICU', doc: 'Dr. A. Mehta', status: 'CRITICAL' },
+                { id: 'PT-1043', name: 'Priya Nair', age: 32, sex: 'F', diag: 'Blunt Trauma', ward: 'Emergency', doc: 'Dr. M. Patel', status: 'SEVERE' },
+                { id: 'PT-1044', name: 'Neha Patel', age: 28, sex: 'F', diag: 'Appendicitis', ward: 'General', doc: 'Dr. R. Khan', status: 'RECOVERING' },
+                { id: 'PT-1045', name: 'Vikram Singh', age: 50, sex: 'M', diag: 'Femur Fracture', ward: 'General', doc: 'Dr. P. Singh', status: 'STABLE' },
+                { id: 'PT-1046', name: 'Aisha Khan', age: 8, sex: 'F', diag: 'Asthma Attack', ward: 'Pediatric', doc: 'Dr. N. Desai', status: 'OBSERVATION' },
+                { id: 'PT-1047', name: 'Rahul Verma', age: 60, sex: 'M', diag: 'Ischemic Stroke', ward: 'ICU', doc: 'Dr. S. Iyer', status: 'CRITICAL' },
+                { id: 'PT-1048', name: 'Kavita Desai', age: 35, sex: 'F', diag: 'Dengue Fever', ward: 'General', doc: 'Dr. A. Mehta', status: 'STABLE' },
+                { id: 'PT-1049', name: 'Rohan Joshi', age: 12, sex: 'M', diag: 'Viral Pneumonia', ward: 'Pediatric', doc: 'Dr. N. Desai', status: 'RECOVERING' },
+                { id: 'PT-1050', name: 'Sita Devi', age: 70, sex: 'F', diag: 'Heart Failure', ward: 'ICU', doc: 'Dr. A. Mehta', status: 'OBSERVATION' },
+                { id: 'PT-1051', name: 'Amitabh Kumar', age: 65, sex: 'M', diag: 'Bowel Obstruction', ward: 'General', doc: 'Dr. R. Khan', status: 'STABLE' },
+                { id: 'PT-1052', name: 'Meena Reddy', age: 41, sex: 'F', diag: 'Kidney Stones', ward: 'General', doc: 'Dr. V. Sharma', status: 'STABLE' },
+                { id: 'PT-1053', name: 'Suresh Patel', age: 58, sex: 'M', diag: 'COPD Exacerbation', ward: 'ICU', doc: 'Dr. S. Iyer', status: 'CRITICAL' },
+                { id: 'PT-1054', name: 'Zara Ali', age: 5, sex: 'F', diag: 'Febrile Seizure', ward: 'Pediatric', doc: 'Dr. N. Desai', status: 'OBSERVATION' },
+                { id: 'PT-1055', name: 'Manoj Tiwari', age: 29, sex: 'M', diag: 'Gastritis', ward: 'General', doc: 'Dr. A. Mehta', status: 'STABLE' },
+                { id: 'PT-1056', name: 'Sunita Rao', age: 48, sex: 'F', diag: 'Breast Cancer', ward: 'General', doc: 'Dr. V. Sharma', status: 'OBSERVATION' },
+                { id: 'PT-1057', name: 'Kabir Das', age: 33, sex: 'M', diag: 'Severe Eczema', ward: 'General', doc: 'Dr. K. Reddy', status: 'STABLE' },
+                { id: 'PT-1058', name: 'Leela Menon', age: 55, sex: 'F', diag: 'Schizophrenia', ward: 'General', doc: 'Dr. A. Gupta', status: 'STABLE' },
+                { id: 'PT-1059', name: 'David Dsouza', age: 40, sex: 'M', diag: 'Tibia Fracture', ward: 'General', doc: 'Dr. P. Singh', status: 'RECOVERING' },
+                { id: 'PT-1060', name: 'Sneha Kapoor', age: 22, sex: 'F', diag: 'Migraine', ward: 'Emergency', doc: 'Dr. S. Iyer', status: 'STABLE' },
+                { id: 'PT-1061', name: 'Omar Sheikh', age: 75, sex: 'M', diag: 'Pneumonia', ward: 'ICU', doc: 'Dr. A. Mehta', status: 'CRITICAL' }
+            ],
+            emergency: [
+                { id: 'ER-01', level: 'L1', name: 'Rajesh Khanna', complaint: 'Severe Chest Pain', time: '02:15:00', status: 'WAITING' },
+                { id: 'ER-02', level: 'L1', name: 'Simran Kaur', complaint: 'RTA Trauma', time: '01:30:00', status: 'IN SURGERY' },
+                { id: 'ER-03', level: 'L2', name: 'John Smith', complaint: 'Asthma Attack', time: '00:45:00', status: 'WAITING' },
+                { id: 'ER-04', level: 'L3', name: 'Pooja Bhatt', complaint: 'Allergic Reaction', time: '00:30:00', status: 'WAITING' },
+                { id: 'ER-05', level: 'L2', name: 'Karan Singh', complaint: 'High Fever & Chills', time: '00:15:00', status: 'OBSERVATION' },
+                { id: 'ER-06', level: 'L3', name: 'Deepa Verma', complaint: 'Sprained Ankle', time: '00:05:00', status: 'WAITING' },
+                { id: 'ER-07', level: 'L1', name: 'Amit Jain', complaint: 'Unconscious', time: '00:02:00', status: 'WAITING' },
+                { id: 'ER-08', level: 'L2', name: 'Bhavna Roy', complaint: 'Severe Abdominal Pain', time: '00:20:00', status: 'OBSERVATION' },
+                { id: 'ER-09', level: 'L3', name: 'Chetan Bhagat', complaint: 'Minor Burn', time: '01:10:00', status: 'DISCHARGED' },
+                { id: 'ER-10', level: 'L2', name: 'Divya P', complaint: 'Vertigo', time: '00:40:00', status: 'WAITING' }
+            ],
+            appointments: [
+                { id: 'A-1', time: '09:00 AM', pt: 'Arjun Sharma', doc: 'Dr. A. Mehta', type: 'Cardio Follow-up', status: 'COMPLETED' },
+                { id: 'A-2', time: '10:30 AM', pt: 'Neha Patel', doc: 'Dr. R. Khan', type: 'Post-op Consult', status: 'WAITING' },
+                { id: 'A-3', time: '11:15 AM', pt: 'Rahul Verma', doc: 'Dr. S. Iyer', type: 'Neurology Consult', status: 'WAITING' },
+                { id: 'A-4', time: '01:00 PM', pt: 'Kabir Das', doc: 'Dr. K. Reddy', type: 'Skin Evaluation', status: 'PENDING' },
+                { id: 'A-5', time: '02:30 PM', pt: 'Vikram Singh', doc: 'Dr. P. Singh', type: 'Ortho Follow-up', status: 'PENDING' },
+                { id: 'A-6', time: '04:00 PM', pt: 'Sunita Rao', doc: 'Dr. V. Sharma', type: 'Oncology Review', status: 'PENDING' },
+                { id: 'A-7', time: '04:30 PM', pt: 'Leela Menon', doc: 'Dr. A. Gupta', type: 'Therapy Session', status: 'PENDING' },
+                { id: 'A-8', time: '05:00 PM', pt: 'Suresh Patel', doc: 'Dr. S. Iyer', type: 'Consultation', status: 'PENDING' },
+                { id: 'A-9', time: '05:30 PM', pt: 'Priya Nair', doc: 'Dr. M. Patel', type: 'Discharge Consult', status: 'PENDING' },
+                { id: 'A-10', time: '06:00 PM', pt: 'Meena Reddy', doc: 'Dr. V. Sharma', type: 'Routine Check', status: 'PENDING' }
+            ],
+            pharmacy: [
+                { id: 'RX-1', code: 'RX-101', name: 'Paracetamol 500mg', cat: 'Analgesic', stock: 1250, status: 'IN STOCK' },
+                { id: 'RX-2', code: 'RX-102', name: 'Amoxicillin 250mg', cat: 'Antibiotic', stock: 45, status: 'LOW STOCK' },
+                { id: 'RX-3', code: 'RX-103', name: 'Ibuprofen 400mg', cat: 'NSAID', stock: 800, status: 'IN STOCK' },
+                { id: 'RX-4', code: 'RX-104', name: 'Insulin Glargine', cat: 'Antidiabetic', stock: 12, status: 'LOW STOCK' },
+                { id: 'RX-5', code: 'RX-105', name: 'Saline IV 500ml', cat: 'Fluid', stock: 5, status: 'OUT OF STOCK' },
+                { id: 'RX-6', code: 'RX-106', name: 'Azithromycin 500mg', cat: 'Antibiotic', stock: 320, status: 'IN STOCK' },
+                { id: 'RX-7', code: 'RX-107', name: 'Omeprazole 250mg', cat: 'Antibiotic', stock: 150, status: 'IN STOCK' },
+                { id: 'RX-8', code: 'RX-108', name: 'Atorvastatin 20mg', cat: 'Cholesterol', stock: 500, status: 'IN STOCK' },
+                { id: 'RX-9', code: 'RX-109', name: 'Albuterol Inhaler', cat: 'Asthma', stock: 8, status: 'LOW STOCK' },
+                { id: 'RX-10', code: 'RX-110', name: 'Lorazepam 1mg', cat: 'Anti-anxiety', stock: 200, status: 'IN STOCK' }
+            ],
+            labs: [
+                { id: 'LB-1', req: 'LB-901', pt: 'Arjun Sharma', test: 'Complete Blood Count', date: '30 Apr 2026', status: 'COMPLETED' },
+                { id: 'LB-2', req: 'LB-902', pt: 'Priya Nair', test: 'CT Scan (Head)', date: '30 Apr 2026', status: 'PENDING' },
+                { id: 'LB-3', req: 'LB-903', pt: 'Suresh Patel', test: 'Lipid Panel', date: '30 Apr 2026', status: 'IN PROGRESS' },
+                { id: 'LB-4', req: 'LB-904', pt: 'Meena Reddy', test: 'Ultrasound (KUB)', date: '29 Apr 2026', status: 'COMPLETED' },
+                { id: 'LB-5', req: 'LB-905', pt: 'Vikram Singh', test: 'X-Ray (Right Femur)', date: '29 Apr 2026', status: 'COMPLETED' },
+                { id: 'LB-6', req: 'LB-906', pt: 'Aisha Khan', test: 'Chest X-Ray', date: '30 Apr 2026', status: 'PENDING' },
+                { id: 'LB-7', req: 'LB-907', pt: 'Rahul Verma', test: 'MRI (Brain)', date: '30 Apr 2026', status: 'IN PROGRESS' },
+                { id: 'LB-8', req: 'LB-908', pt: 'Kavita Desai', test: 'Dengue NS1 Antigen', date: '29 Apr 2026', status: 'COMPLETED' },
+                { id: 'LB-9', req: 'LB-909', pt: 'Sita Devi', test: 'Echocardiogram', date: '30 Apr 2026', status: 'PENDING' },
+                { id: 'LB-10', req: 'LB-910', pt: 'Sunita Rao', test: 'Mammogram', date: '28 Apr 2026', status: 'COMPLETED' }
+            ],
+            billing: [
+                { id: 'INV-1', inv: 'INV-4401', pt: 'Arjun Sharma', date: '28 Apr 2026', amt: '₹ 45,000', status: 'UNPAID' },
+                { id: 'INV-2', inv: 'INV-4402', pt: 'Neha Patel', date: '29 Apr 2026', amt: '₹ 12,500', status: 'PAID' },
+                { id: 'INV-3', inv: 'INV-4403', pt: 'Priya Nair', date: '30 Apr 2026', amt: '₹ 85,000', status: 'PARTIAL' },
+                { id: 'INV-4', inv: 'INV-4404', pt: 'Kavita Desai', date: '25 Apr 2026', amt: '₹ 8,200', status: 'PAID' },
+                { id: 'INV-5', inv: 'INV-4405', pt: 'Sita Devi', date: '27 Apr 2026', amt: '₹ 1,20,000', status: 'UNPAID' },
+                { id: 'INV-6', inv: 'INV-4406', pt: 'Vikram Singh', date: '28 Apr 2026', amt: '₹ 35,000', status: 'PARTIAL' },
+                { id: 'INV-7', inv: 'INV-4407', pt: 'Aisha Khan', date: '30 Apr 2026', amt: '₹ 4,500', status: 'UNPAID' },
+                { id: 'INV-8', inv: 'INV-4408', pt: 'Rahul Verma', date: '29 Apr 2026', amt: '₹ 60,000', status: 'PARTIAL' },
+                { id: 'INV-9', inv: 'INV-4409', pt: 'Sunita Rao', date: '26 Apr 2026', amt: '₹ 25,000', status: 'PAID' },
+                { id: 'INV-10', inv: 'INV-4410', pt: 'Kabir Das', date: '29 Apr 2026', amt: '₹ 2,000', status: 'PAID' }
+            ],
+            bedStates: {} 
+        };
+
+        let db = JSON.parse(localStorage.getItem('medicore_persistent_db')) || defaultDB;
+        function saveDB() { localStorage.setItem('medicore_persistent_db', JSON.stringify(db)); }
+
+        // --- Live Clock ---
+        setInterval(() => {
+            const d = new Date();
+            document.getElementById('live-clock').textContent = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} | ${d.getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]} ${d.getFullYear()}`;
+        }, 1000);
+
+        // --- Interactive Emergency Toggle System ---
+        const alertBtn = document.getElementById('system-alert-toggle');
+        const alertText = document.getElementById('system-alert-text');
+        const globalBanner = document.getElementById('global-emergency-banner');
+        const erSidebarItem = document.getElementById('sidebar-er-link');
+        let isEmergency = false;
+
+        alertBtn.addEventListener('click', () => {
+            isEmergency = !isEmergency;
+            if(isEmergency) {
+                alertBtn.classList.add('active-alert');
+                alertText.textContent = 'EMERGENCY MODE ACTIVE';
+                globalBanner.style.display = 'block';
+                document.body.style.border = '4px solid var(--accent-red)';
+                erSidebarItem.click(); 
+            } else {
+                alertBtn.classList.remove('active-alert');
+                alertText.textContent = 'SYSTEM NORMAL';
+                globalBanner.style.display = 'none';
+                document.body.style.border = 'none';
+            }
+        });
+
+        // --- Global Navigation ---
+        const viewSections = document.querySelectorAll('.view-section');
+        document.querySelectorAll('.nav-item').forEach(item => {
+            item.addEventListener('click', function(e) {
+                e.preventDefault();
+                document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
+                this.classList.add('active');
+                viewSections.forEach(v => v.style.display = 'none');
+                document.getElementById(this.dataset.target).style.display = 'flex';
+                document.getElementById('page-title').textContent = this.textContent.replace(/[0-9]/g, '').trim();
+            });
+        });
+
+        // --- Modal Helpers ---
+        function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+        function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+        // --- Badges Helper ---
+        function getBadge(status) {
+            const map = { 'AVAILABLE': 'tag-green', 'STABLE': 'tag-green', 'COMPLETED': 'tag-green', 'PAID': 'tag-green', 'IN STOCK': 'tag-green', 'ACTIVE': 'tag-green', 'ON CALL': 'tag-red', 'CRITICAL': 'tag-red', 'SEVERE': 'tag-red', 'WAITING': 'tag-red', 'UNPAID': 'tag-red', 'OUT OF STOCK': 'tag-red', 'IN SURGERY': 'tag-yellow', 'OBSERVATION': 'tag-yellow', 'PENDING': 'tag-yellow', 'PARTIAL': 'tag-yellow', 'LOW STOCK': 'tag-yellow', 'IN PROGRESS': 'tag-yellow', 'RECOVERING': 'tag-blue', 'DISCHARGED': 'tag-gray', 'CANCELLED': 'tag-gray'};
+            return `<span class="status-tag ${map[status] || 'tag-gray'}">${status}</span>`;
+        }
+        function getERBadge(level) {
+            if(level === 'L1') return `<div class="level-badge bg-red-dim">L1</div>`;
+            if(level === 'L2') return `<div class="level-badge bg-yellow-dim">L2</div>`;
+            return `<div class="level-badge bg-green-dim">L3</div>`;
+        }
+
+        // --- RENDER FUNCTIONS (HOSPITAL ADMIN) ---
+        function renderDashboard() {
+            document.getElementById('dashboard-doctors-table').innerHTML = db.doctors.slice(0,4).map(d => `<tr><td>${d.name}</td><td>${d.dept}</td><td>${getBadge(d.status)}</td></tr>`).join('');
+            const waitingER = db.emergency.filter(e => e.status === 'WAITING');
+            document.getElementById('dashboard-er-table').innerHTML = waitingER.slice(0,3).map(er => `<tr><td>${getERBadge(er.level)}</td><td><div class="patient-info"><h4>${er.name}</h4><p>${er.complaint}</p></div></td><td style="color:var(--accent-red); font-weight:bold;">${er.time}</td></tr>`).join('');
+            document.getElementById('dashboard-er-count').textContent = waitingER.length;
+            document.getElementById('dash-er-alert-count').textContent = db.emergency.filter(e => e.level === 'L1' && e.status === 'WAITING').length;
+            document.getElementById('sidebar-er-badge').textContent = waitingER.length;
+            document.getElementById('dashboard-patient-count').textContent = db.patients.length;
+        }
+
+        function buildTable(tbodyId, data, htmlGenerator, selectClass, dbArray, renderFunc) {
+            document.getElementById(tbodyId).innerHTML = data.map(htmlGenerator).join('');
+            document.querySelectorAll(`.${selectClass}`).forEach(select => {
+                select.addEventListener('change', function() {
+                    dbArray.find(item => item.id === this.dataset.id).status = this.value;
+                    saveDB(); 
+                    renderFunc(); 
+                    if(renderFunc !== renderDashboard) renderDashboard();
+                });
+            });
+        }
+
+        function renderEmergency() {
+            const opts = ['WAITING', 'IN SURGERY', 'OBSERVATION', 'DISCHARGED'];
+            buildTable('emergency-table-body', db.emergency, er => `
+                <tr><td>${getERBadge(er.level)}</td><td><div class="patient-info"><h4>${er.name}</h4></div></td><td>${er.complaint}</td><td class="time-text ${er.level === 'L1' ? 'red' : ''}">${er.time}</td><td>${getBadge(er.status)}</td>
+                <td><select class="status-select er-sel" data-id="${er.id}">${opts.map(o => `<option value="${o}" ${er.status===o?'selected':''}>${o}</option>`).join('')}</select></td></tr>
+            `, 'er-sel', db.emergency, renderEmergency);
+        }
+
+        function renderPatients() {
+            const opts = ['STABLE', 'OBSERVATION', 'RECOVERING', 'SEVERE', 'CRITICAL', 'DISCHARGED'];
+            buildTable('patient-management-table', db.patients, pt => `
+                <tr><td style="font-family: monospace; color: var(--accent-blue);">${pt.id}</td><td><div class="patient-info"><h4>${pt.name}</h4><p>${pt.age} yrs • ${pt.sex}</p></div></td><td>${pt.diag}</td><td>${pt.ward}</td><td>${pt.doc}</td><td>${getBadge(pt.status)}</td>
+                <td><select class="status-select pt-sel" data-id="${pt.id}">${opts.map(o => `<option value="${o}" ${pt.status===o?'selected':''}>${o}</option>`).join('')}</select></td></tr>
+            `, 'pt-sel', db.patients, renderPatients);
+        }
+
+        window.renderPatientLogins = function() {
+            const tbody = document.getElementById('pt-login-table-body');
+            tbody.innerHTML = db.patients.map(pt => {
+                const username = pt.id.toLowerCase();
+                const password = pt.id.replace('-', '') + '@2026';
+                return `<tr>
+                    <td><strong>${pt.name}</strong></td>
+                    <td style="font-family: monospace; color: var(--accent-blue);">${username}</td>
+                    <td style="font-family: monospace; color: var(--text-muted);">${password}</td>
+                    <td>${getBadge('ACTIVE')}</td>
+                </tr>`;
+            }).join('');
+        };
+
+        window.openEditDoctor = function(docId) {
+            const doctor = db.doctors.find(d => d.id === docId);
+            if(doctor) {
+                document.getElementById('edit-doc-id').value = doctor.id;
+                document.getElementById('edit-doc-name').value = doctor.name;
+                document.getElementById('edit-doc-dept').value = doctor.dept;
+                document.getElementById('edit-doc-phone').value = doctor.phone || '';
+                document.getElementById('edit-doc-email').value = doctor.email || '';
+                openModal('edit-doc-modal');
+            }
+        }
+
+        function renderDoctors() {
+            const opts = ['AVAILABLE', 'ON CALL', 'IN SURGERY', 'OFF DUTY'];
+            document.getElementById('doctor-management-grid').innerHTML = db.doctors.map(doc => `
+                <div class="doctor-card">
+                    <div class="doc-header"><div class="doc-avatar"><i class="fas ${doc.icon}"></i></div><div class="doc-info"><h3>${doc.name}</h3><p>${doc.dept}</p></div></div>
+                    <div class="doc-contact"><div><i class="fas fa-phone"></i> ${doc.phone || 'N/A'}</div><div><i class="fas fa-envelope"></i> ${doc.email || 'N/A'}</div></div>
+                    <div class="doc-actions">
+                        <select class="status-select doc-sel" data-id="${doc.id}">${opts.map(o => `<option value="${o}" ${doc.status===o?'selected':''}>${o}</option>`).join('')}</select>
+                        <button class="btn-outline" onclick="window.openEditDoctor('${doc.id}')">Edit</button>
+                    </div>
+                </div>
+            `).join('');
+            document.querySelectorAll('.doc-sel').forEach(sel => sel.addEventListener('change', function() {
+                db.doctors.find(d => d.id === this.dataset.id).status = this.value; 
+                saveDB(); renderDoctors(); renderDashboard();
+            }));
+        }
+
+        function renderAppointments() {
+            const opts = ['PENDING', 'WAITING', 'COMPLETED', 'CANCELLED'];
+            buildTable('appointments-table-body', db.appointments, a => `
+                <tr><td><strong>${a.time}</strong></td><td>${a.pt}</td><td>${a.doc}</td><td>${a.type}</td><td>${getBadge(a.status)}</td>
+                <td><select class="status-select apt-sel" data-id="${a.id}">${opts.map(o => `<option value="${o}" ${a.status===o?'selected':''}>${o}</option>`).join('')}</select></td></tr>
+            `, 'apt-sel', db.appointments, renderAppointments);
+        }
+
+        function renderPharmacy() {
+            const opts = ['IN STOCK', 'LOW STOCK', 'OUT OF STOCK'];
+            buildTable('pharmacy-table-body', db.pharmacy, p => `
+                <tr><td style="font-family:monospace;">${p.code}</td><td><strong>${p.name}</strong></td><td>${p.cat}</td><td>${p.stock} units</td><td>${getBadge(p.status)}</td>
+                <td><select class="status-select ph-sel" data-id="${p.id}">${opts.map(o => `<option value="${o}" ${p.status===o?'selected':''}>${o}</option>`).join('')}</select></td></tr>
+            `, 'ph-sel', db.pharmacy, renderPharmacy);
+        }
+
+        function renderLabs() {
+            const opts = ['PENDING', 'IN PROGRESS', 'COMPLETED'];
+            buildTable('labs-table-body', db.labs, l => `
+                <tr><td style="font-family:monospace;">${l.req}</td><td><strong>${l.pt}</strong></td><td>${l.test}</td><td>${l.date}</td><td>${getBadge(l.status)}</td>
+                <td><select class="status-select lb-sel" data-id="${l.id}">${opts.map(o => `<option value="${o}" ${l.status===o?'selected':''}>${o}</option>`).join('')}</select></td></tr>
+            `, 'lb-sel', db.labs, renderLabs);
+        }
+
+        function renderBilling() {
+            const opts = ['UNPAID', 'PARTIAL', 'PAID'];
+            buildTable('billing-table-body', db.billing, b => `
+                <tr><td style="font-family:monospace;">${b.inv}</td><td><strong>${b.pt}</strong></td><td>${b.date}</td><td style="color:var(--accent-green);font-weight:bold;">${b.amt}</td><td>${getBadge(b.status)}</td>
+                <td><select class="status-select bl-sel" data-id="${b.id}">${opts.map(o => `<option value="${o}" ${b.status===o?'selected':''}>${o}</option>`).join('')}</select></td></tr>
+            `, 'bl-sel', db.billing, renderBilling);
+        }
+
+        // --- FORM SUBMISSIONS (WITH PERSISTENCE) ---
+        document.getElementById('doc-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            db.doctors.push({ id: `d${db.doctors.length + 1}`, name: document.getElementById('doc-name').value, dept: document.getElementById('doc-dept').value, phone: document.getElementById('doc-phone').value, email: document.getElementById('doc-email').value, status: 'AVAILABLE', icon: 'fa-user-md' });
+            saveDB(); renderDoctors(); renderDashboard(); closeModal('doc-modal'); this.reset();
+        });
+
+        document.getElementById('edit-doc-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const doctor = db.doctors.find(d => d.id === document.getElementById('edit-doc-id').value);
+            if(doctor) {
+                doctor.name = document.getElementById('edit-doc-name').value;
+                doctor.dept = document.getElementById('edit-doc-dept').value;
+                doctor.phone = document.getElementById('edit-doc-phone').value;
+                doctor.email = document.getElementById('edit-doc-email').value;
+                saveDB(); renderDoctors(); renderDashboard(); closeModal('edit-doc-modal');
+            }
+        });
+
+        document.getElementById('pt-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            db.patients.unshift({ id: `PT-${Math.floor(Math.random()*9000)+1000}`, name: document.getElementById('pt-name').value, age: 30, sex: 'M', diag: document.getElementById('pt-diag').value, ward: 'General', doc: 'Dr. A. Mehta', status: 'STABLE' });
+            saveDB(); renderPatients(); renderDashboard(); closeModal('pt-modal'); this.reset();
+        });
+
+        document.getElementById('er-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            db.emergency.unshift({ id: `ER-${Math.floor(Math.random()*90)+10}`, level: document.getElementById('er-level').value, name: document.getElementById('er-name').value, complaint: document.getElementById('er-comp').value, time: '00:00:00', status: 'WAITING' });
+            saveDB(); renderEmergency(); renderDashboard(); closeModal('er-modal'); this.reset();
+        });
+
+        document.getElementById('apt-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            db.appointments.unshift({ id: `A-${Math.floor(Math.random()*90)+10}`, time: '12:00 PM', pt: document.getElementById('apt-pt').value, doc: document.getElementById('apt-doc').value, type: 'Consultation', status: 'PENDING' });
+            saveDB(); renderAppointments(); closeModal('apt-modal'); this.reset();
+        });
+
+        document.getElementById('pharm-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            db.pharmacy.unshift({ id: `RX-${Math.floor(Math.random()*90)+10}`, code: 'RX-NEW', name: document.getElementById('ph-name').value, cat: 'General', stock: document.getElementById('ph-qty').value, status: 'IN STOCK' });
+            saveDB(); renderPharmacy(); closeModal('pharm-modal'); this.reset();
+        });
+
+        document.getElementById('lab-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            db.labs.unshift({ id: `LB-${Math.floor(Math.random()*90)+10}`, req: 'LB-NEW', pt: document.getElementById('lab-pt').value, test: document.getElementById('lab-test').value, date: 'Today', status: 'PENDING' });
+            saveDB(); renderLabs(); closeModal('lab-modal'); this.reset();
+        });
+
+        document.getElementById('bill-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            db.billing.unshift({ id: `INV-${Math.floor(Math.random()*90)+10}`, inv: 'INV-NEW', pt: document.getElementById('bill-pt').value, date: 'Today', amt: `₹ ${document.getElementById('bill-amt').value}`, status: 'UNPAID' });
+            saveDB(); renderBilling(); closeModal('bill-modal'); this.reset();
+        });
+
+        // --- Bed Map System ---
+        const wardConfig = { 'ICU': { id: 'icu-grid', total: 20, prefix: 'ICU', rowIdx: 0 }, 'General': { id: 'general-grid', total: 60, prefix: 'GEN', rowIdx: 1 }, 'Emergency': { id: 'emergency-grid', total: 30, prefix: 'ER', rowIdx: 2 }, 'Pediatric': { id: 'pediatric-grid', total: 25, prefix: 'PED', rowIdx: 3 } };
+
+        function syncMapToTable() {
+            const rows = document.getElementById('ward-table').querySelectorAll('tbody tr');
+            let grandTotal = 0;
+            Object.keys(wardConfig).forEach(w => {
+                const config = wardConfig[w];
+                const avail = document.getElementById(config.id).querySelectorAll('.bed.available').length;
+                const inUse = config.total - avail; 
+                const pct = config.total === 0 ? 0 : Math.round((inUse / config.total) * 100);
+                grandTotal += avail;
+
+                if(rows[config.rowIdx]) {
+                    rows[config.rowIdx].children[1].textContent = config.total; rows[config.rowIdx].children[2].textContent = inUse; rows[config.rowIdx].children[3].textContent = avail;
+                    const fill = rows[config.rowIdx].children[4].querySelector('.progress-fill');
+                    fill.style.width = `${pct}%`; fill.className = 'progress-fill';
+                    if (pct >= 85) fill.classList.add('fill-red'); else if (pct >= 60) fill.classList.add('fill-yellow'); else fill.classList.add('fill-green');
+                }
+            });
+            document.getElementById('total-available-stat').textContent = grandTotal;
+        }
+
+        function initializeBeds() {
+            Object.keys(wardConfig).forEach(w => {
+                const config = wardConfig[w];
+                const container = document.getElementById(config.id);
+                for (let i = 1; i <= config.total; i++) {
+                    const bedId = `${config.prefix}-${i}`;
+                    
+                    if (!db.bedStates[bedId]) {
+                        const rand = Math.random();
+                        db.bedStates[bedId] = rand > 0.8 ? 'cleaning' : (rand > 0.4 ? 'available' : 'occupied');
+                        saveDB();
+                    }
+
+                    const bed = document.createElement('div');
+                    bed.className = `bed ${db.bedStates[bedId]}`;
+                    bed.innerHTML = `<i class="fas fa-procedures"></i><span style="font-size: 10px; margin-top: 4px; color: var(--text-muted);">${bedId}</span>`;
+                    
+                    bed.addEventListener('click', function() {
+                        let newStatus = '';
+                        if (this.classList.contains('available')) newStatus = 'occupied';
+                        else if (this.classList.contains('occupied')) newStatus = 'cleaning';
+                        else newStatus = 'available';
+                        
+                        this.className = `bed ${newStatus}`;
+                        db.bedStates[bedId] = newStatus; 
+                        saveDB(); 
+                        syncMapToTable(); 
+                    });
+                    container.appendChild(bed);
+                }
+            });
+            syncMapToTable();
+        }
+
+        // --- NEW: SECURE PATIENT PORTAL SYSTEM ---
+        document.getElementById('pt-portal-login-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const un = document.getElementById('pt-login-un').value.trim().toLowerCase();
+            const pw = document.getElementById('pt-login-pw').value.trim();
+            
+            // Check if patient exists
+            const patient = db.patients.find(p => p.id.toLowerCase() === un);
+            
+            // Validate auto-password format
+            if (patient && pw === patient.id.replace('-', '') + '@2026') {
+                closeModal('pt-portal-login-modal');
+                document.getElementById('admin-app-container').style.display = 'none';
+                document.getElementById('patient-app-container').style.display = 'flex';
+                renderPatientPortal(patient);
+                this.reset();
+            } else {
+                alert("Invalid Patient Credentials. Admins can check 'Manage Logins' in the Patients module.");
+            }
+        });
+
+        window.logoutPatient = function() {
+            document.getElementById('patient-app-container').style.display = 'none';
+            document.getElementById('admin-app-container').style.display = 'flex';
+        };
+
+        function renderPatientPortal(pt) {
+            document.getElementById('portal-pt-name').textContent = pt.name;
+            document.getElementById('portal-pt-id').textContent = pt.id;
+            document.getElementById('portal-pt-diag').textContent = pt.diag;
+            document.getElementById('portal-pt-doc').textContent = pt.doc;
+            document.getElementById('portal-pt-status').innerHTML = getBadge(pt.status);
+
+            // Filter databases for this specific patient
+            const myLabs = db.labs.filter(l => l.pt === pt.name);
+            const myBills = db.billing.filter(b => b.pt === pt.name);
+            const myApts = db.appointments.filter(a => a.pt === pt.name);
+
+            // Render Labs
+            document.getElementById('portal-labs-table').innerHTML = myLabs.length ? myLabs.map(l => `
+                <tr><td><strong>${l.test}</strong></td><td>${l.date}</td><td>${getBadge(l.status)}</td></tr>
+            `).join('') : `<tr><td colspan="3" style="text-align:center; color: var(--text-muted);">No lab reports found.</td></tr>`;
+
+            // Render Bills
+            document.getElementById('portal-bills-table').innerHTML = myBills.length ? myBills.map(b => `
+                <tr><td style="font-family:monospace;">${b.inv}</td><td style="color:var(--accent-green);font-weight:bold;">${b.amt}</td><td>${getBadge(b.status)}</td></tr>
+            `).join('') : `<tr><td colspan="3" style="text-align:center; color: var(--text-muted);">No invoices found.</td></tr>`;
+
+            // Render Appointments
+            document.getElementById('portal-apts-table').innerHTML = myApts.length ? myApts.map(a => `
+                <tr><td><strong>${a.time}</strong></td><td>${a.doc}</td><td>${a.type}</td><td>${getBadge(a.status)}</td></tr>
+            `).join('') : `<tr><td colspan="4" style="text-align:center; color: var(--text-muted);">No upcoming appointments.</td></tr>`;
+        }
+
+        // --- Run Everything ---
+        renderDashboard(); renderEmergency(); renderPatients(); renderDoctors(); renderAppointments(); renderPharmacy(); renderLabs(); renderBilling(); initializeBeds();
+
+    </script>
+</body>
+</html>
